@@ -74,7 +74,7 @@ const AddArticle = React.createClass({
             alert(this.tr('unauthorized'));
          } else {
             if (e instanceof HttpError && e.status === 400 && e.data && e.data.captchaRequired) {
-               return this.add(await executeHCaptcha(e.data.captchaRequired.key))
+               return this.add(await executeHCaptcha(e.data.captchaRequired.key, this.props.translation.curLang))
             }
             alert(this.tr('networkError', e.message));
             throw e

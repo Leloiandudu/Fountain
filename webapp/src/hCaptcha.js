@@ -17,7 +17,7 @@ if (!window.hCaptchaCallback) {
    document.head.appendChild(script)
 }
 
-export default async function executeHCaptcha(key) {
+export default async function executeHCaptcha(key, hl) {
    const id = 'hcaptcha-' + (Date.now() + Math.random())
 
    const div = document.createElement('div')
@@ -28,6 +28,7 @@ export default async function executeHCaptcha(key) {
    const widget = window.hcaptcha.render(id, {
       sitekey: key,
       size: 'invisible',
+      hl,
    })
    const { response } = await window.hcaptcha.execute(widget, { async: true })
    div.remove()
