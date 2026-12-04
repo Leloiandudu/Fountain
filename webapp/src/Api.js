@@ -27,7 +27,13 @@ async function query(method, url, params) {
    if (response.status === 401) {
       throw new UnauthorizedHttpError();
    } else if (!response.ok) {
-      throw new Error(`${response.status} ${response.statusText}\n` + await response.text());
+      let data = null
+      try {
+         data = await response.json()
+         logResponseBody(log, data)
+      } catch(e) {
+      }
+      throw new HttpError(response.status, response.statusText, data);
    } else if (response.status === 204 || response.headers.get('Content-Length') == 0) {
       return;
    }
@@ -36,6 +42,17 @@ async function query(method, url, params) {
    logResponseBody(log, body)
 
    return postProcess(body);
+}
+
+export class HttpError extends Error {
+   constructor(status, statusText, data) {
+      super(`${status} ${statusText}`)
+      Object.setPrototypeOf(this, HttpError.prototype)
+
+      this.status = status
+      this.statusText = statusText
+      this.data = data
+   }
 }
 
 function getParams(params, isUrl) {
@@ -95,8 +112,8 @@ export default {
    createEditathon: (editathon) =>
       post(`editathons/new`, editathon),
 
-   addArticle: (code, title, user) =>
-      post(`editathons/${enc(code)}/article`, { title, user }),
+   addArticle: (code, title, user, captcha) =>
+      post(`editathons/${enc(code)}/article`, { title, user, captcha }),
 
    removeArticles: (code, ids) =>
       post(`editathons/${enc(code)}/removeArticles`, ids),

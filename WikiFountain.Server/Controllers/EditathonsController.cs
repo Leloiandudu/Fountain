@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Threading.Tasks;
 using System.Web.Http;
 using System.Web.Http.Controllers;
@@ -101,12 +103,13 @@ namespace WikiFountain.Server.Controllers
         {
             public string Title { get; set; }
             public string User { get; set; }
+            public string Captcha { get; set; }
         }
 
         [HttpPost]
         [ActionName("article")]
         [AuditOperation(OperationType.AddArticle)]
-        public async Task AddArticle(EditathonCode code, [FromBody] ArticlePostData body)
+        public async Task<HttpResponseMessage> AddArticle(EditathonCode code, [FromBody] ArticlePostData body)
         {
             if (body == null || string.IsNullOrWhiteSpace(body.Title))
                 throw BadRequest();
@@ -164,7 +167,16 @@ namespace WikiFountain.Server.Controllers
             }
 
             if (e.Template != null)
-                await UpdateTemplate(wiki, user, body.Title, page, e.Template, ControllerContext.ResolveUrl($"~/editathons/{e.Code}"));
+            {
+                try
+                {
+                   await UpdateTemplate(wiki, user, body.Title, page, e.Template, ControllerContext.ResolveUrl($"~/editathons/{e.Code}"), body.Captcha);
+                }
+                catch (CaptchaRequiredMediaWikiException ex)
+                {
+                    return Request.CreateResponse(HttpStatusCode.BadRequest, new { CaptchaRequired = new { ex.Key } });
+                }
+            }
 
             e.Articles.Add(new Article
             {
@@ -172,9 +184,11 @@ namespace WikiFountain.Server.Controllers
                 User = user.Username,
                 DateAdded = now,
             });
+
+            return Request.CreateResponse(HttpStatusCode.NoContent);
         }
 
-        private static async Task UpdateTemplate(MediaWiki wiki, UserInfo user, string title, string page, TemplateConfig settings, string message)
+        private static async Task UpdateTemplate(MediaWiki wiki, UserInfo user, string title, string page, TemplateConfig settings, string message, string captcha)
         {
             var template = new Template { Name = settings.Name };
 
@@ -211,7 +225,7 @@ namespace WikiFountain.Server.Controllers
                 page = page.Insert(regions.Last().Offset, templateString);
             }
 
-            await wiki.EditPage(title, page, message);
+            await wiki.EditPage(title, page, message, captcha: captcha);
         }
 
         [HttpPost]

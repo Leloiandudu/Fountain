@@ -1,5 +1,6 @@
 import React from 'react';
-import Api, { UnauthorizedHttpError } from './../Api';
+import executeHCaptcha from '../hCaptcha';
+import Api, { HttpError, UnauthorizedHttpError } from './../Api';
 import getArticleData from './../getArticleData';
 import { getMwApi } from './../MwApi';
 import readRules, { getRulesReqs, RuleFlags } from './../rules';
@@ -57,7 +58,7 @@ const AddArticle = React.createClass({
          stats,
       });
    },
-   async add() {
+   async add(hcaptcha = null) {
       const { stats, user } = this.state;
       if (!stats || !stats.title)
          return;
@@ -65,14 +66,18 @@ const AddArticle = React.createClass({
       this.setState({ adding: true });
 
       try {
-         await Api.addArticle(this.props.editathon.code, stats.title, user);
+         await Api.addArticle(this.props.editathon.code, stats.title, user, hcaptcha);
          await this.returnToList(true);
       } catch(e) {
          this.setState({ adding: false })
          if (e instanceof UnauthorizedHttpError) {
             alert(this.tr('unauthorized'));
          } else {
+            if (e instanceof HttpError && e.status === 400 && e.data && e.data.captchaRequired) {
+               return this.add(await executeHCaptcha(e.data.captchaRequired.key))
+            }
             alert(this.tr('networkError', e.message));
+            throw e
          }
       }
    },
@@ -264,7 +269,7 @@ const AddArticle = React.createClass({
             </div>).props.children}
             <div id='buttons'>
                {this.backButton()}
-               <WikiButton loading={this.state.adding} disabled={this.state.updating || !ok || addedBy} type='constructive' submit={true} onClick={this.add}>{this.tr('add')}</WikiButton>
+               <WikiButton loading={this.state.adding} disabled={this.state.updating || !ok || addedBy} type='constructive' submit={true} onClick={() => this.add()}>{this.tr('add')}</WikiButton>
             </div>
          </div>
       );

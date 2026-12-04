@@ -93,7 +93,7 @@ namespace WikiFountain.Server.Core
             return _csrfToken;
         }
 
-        public async Task EditPage(string title, string text, string summary, bool? append = null)
+        public async Task EditPage(string title, string text, string summary, bool? append = null, string captcha = null)
         {
             var token = await GetCsrfToken();
 
@@ -106,6 +106,7 @@ namespace WikiFountain.Server.Core
                 { "token", token },
                 { "redirect", append.HasValue },
                 { "watchlist", "nochange" },
+                { "captchaword", captcha == null ? new JValue(false) : new JValue(captcha) }
             });
 
             if (result["edit"] == null)
@@ -114,6 +115,10 @@ namespace WikiFountain.Server.Core
             var code = result["edit"].Value<string>("result");
             if (code == null)
                 throw new MediaWikiException("Invalid response: " + result);
+
+            if (code == "Failure" && result.SelectToken("edit.captcha.error").Value<string>() == "missing-token")
+                throw new CaptchaRequiredMediaWikiException(result.SelectToken("edit.captcha.key").Value<string>());
+
             if (code != "Success")
                 throw new MediaWikiException(code);
         }
@@ -344,5 +349,16 @@ namespace WikiFountain.Server.Core
             System.Runtime.Serialization.SerializationInfo info,
             System.Runtime.Serialization.StreamingContext context)
             : base(info, context) { }
+    }
+
+    public class CaptchaRequiredMediaWikiException : MediaWikiException
+    {
+        public CaptchaRequiredMediaWikiException(string key)
+            : base()
+        {
+            Key = key;
+        }
+
+        public string Key { get; }
     }
 }
